@@ -54,7 +54,7 @@
   /* ---------- shell ---------- */
   .wrap{max-width:700px; margin:0 auto; padding:0 18px}
 
-  .topbar{position:sticky; top:0; z-index:50; background:var(--bar); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-bottom:1px solid var(--line-soft)}
+  .topbar{position:relative; z-index:50; background:var(--bar); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-bottom:1px solid var(--line-soft)}
   .topbar-in{max-width:700px; margin:0 auto; padding:10px 16px; display:flex; align-items:center; justify-content:space-between; gap:10px}
   .brand{display:flex; align-items:center; gap:10px; min-width:0}
   .brand-mark{width:32px; height:32px; border-radius:10px; background:var(--accent-2); display:grid; place-items:center; flex:0 0 auto; box-shadow:0 4px 10px -6px var(--accent-2)}
@@ -205,6 +205,12 @@
   .overlay{position:fixed; inset:0; z-index:100; background:rgba(28,21,10,.45); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); display:flex; align-items:flex-end; justify-content:center; animation:fade .18s ease}
   .overlay[hidden]{display:none}
   .sheet{width:100%; max-width:540px; max-height:88vh; overflow-y:auto; -webkit-overflow-scrolling:touch; background:var(--card); border-radius:22px 22px 0 0; padding:20px 20px calc(24px + var(--safe-b)); animation:up .24s cubic-bezier(.22,.8,.28,1); box-shadow:0 -10px 40px rgba(0,0,0,.18)}
+  .sheet-grabber{display:none}
+  @media (max-width:619.98px){
+    .sheet-grabber{display:flex; align-items:center; justify-content:center; height:22px; margin:-14px 0 6px; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none}
+    .sheet-grabber span{display:block; width:40px; height:5px; border-radius:999px; background:var(--ink-faint); opacity:.42}
+  }
+  .sheet.dragging{transition:none !important}
   @media (min-width:620px){ .overlay{align-items:center; padding:24px} .sheet{border-radius:20px; padding-bottom:24px} }
   .sheet-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:16px}
   .sheet-head h2{font-family:var(--serif); font-size:1.1rem; margin:0; font-weight:600}
@@ -1006,25 +1012,122 @@
 
   /* ---------- sheet ---------- */
   var lastFocus = null;
+  var sheetMotionTimer = null;
+  function resetSheetMotion(){
+    var sh = $('#sheet'), ov = $('#overlay');
+    if (sh){ sh.classList.remove('dragging'); sh.style.transform = ''; sh.style.opacity = ''; sh.style.transition = ''; }
+    if (ov){ ov.style.opacity = ''; ov.style.transition = ''; }
+  }
   function openSheet(html){
+    if (sheetMotionTimer){ clearTimeout(sheetMotionTimer); sheetMotionTimer = null; }
+    resetSheetMotion();
+    $('#sheet').style.animation = '';
     lastFocus = document.activeElement;
     $('#sheet').innerHTML = html;
     $('#overlay').hidden = false;
+    $('#overlay').style.opacity = '';
     document.body.style.overflow = 'hidden';
     var btn = $('#sheet .sheet-close');
     if (btn) btn.focus();
   }
   function closeSheet(){
+    if (sheetMotionTimer){ clearTimeout(sheetMotionTimer); sheetMotionTimer = null; }
+    resetSheetMotion();
     $('#overlay').hidden = true;
+    $('#sheet').style.animation = '';
     $('#sheet').innerHTML = '';
     document.body.style.overflow = '';
     if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch(e){} }
     lastFocus = null;
   }
   function sheetHead(title){
-    return '<div class="sheet-head"><h2 id="sheetTitle">' + esc(title) + '</h2>' +
+    return '<div class="sheet-grabber" aria-hidden="true"><span></span></div>' +
+      '<div class="sheet-head"><h2 id="sheetTitle">' + esc(title) + '</h2>' +
       '<button class="sheet-close" type="button" data-close aria-label="닫기">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
+  }
+
+  /* 모바일 시트 쓸어내려 닫기 */
+  function bindSheetSwipe(){
+    var ov = $('#overlay'), sh = $('#sheet');
+    if (!ov || !sh) return;
+    var startX = 0, startY = 0, dy = 0, lastY = 0, lastT = 0, vel = 0;
+    var mode = null, dragging = false;
+
+    function dismiss(fromDy){
+      var reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){}
+      if (reduce){ resetSheetMotion(); closeSheet(); return; }
+      var h = sh.offsetHeight || 420;
+      sh.style.animation = 'none';
+      sh.style.transition = 'transform .2s cubic-bezier(.4,0,.6,1)';
+      sh.style.transform = 'translateY(' + (h + 30) + 'px)';
+      ov.style.transition = 'opacity .2s ease';
+      ov.style.opacity = '0';
+      sheetMotionTimer = setTimeout(function(){ sheetMotionTimer = null; closeSheet(); }, 215);
+    }
+    function snapBack(){
+      var reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){}
+      if (reduce){ resetSheetMotion(); return; }
+      sh.style.animation = 'none';
+      sh.style.transition = 'transform .24s cubic-bezier(.22,.8,.28,1)';
+      ov.style.transition = 'opacity .2s ease';
+      sh.style.transform = 'translateY(0px)';
+      ov.style.opacity = '';
+      sheetMotionTimer = setTimeout(function(){ sheetMotionTimer = null; resetSheetMotion(); }, 260);
+    }
+    function onStart(ev){
+      if (ev.touches.length !== 1) return;
+      if (sheetMotionTimer){ clearTimeout(sheetMotionTimer); sheetMotionTimer = null; }
+      resetSheetMotion();
+      var t = ev.touches[0], target = ev.target;
+      var onControl = !!(target.closest && target.closest('button, a, input, textarea, select, label'));
+      var inHead = !!(target.closest && (target.closest('.sheet-grabber') || target.closest('.sheet-head')));
+      startX = t.clientX; startY = t.clientY; lastY = startY; lastT = Date.now();
+      dy = 0; vel = 0; dragging = false;
+      if (onControl) mode = null;
+      else if (inHead) mode = 'head';
+      else if (sh.scrollTop <= 0) mode = 'body';
+      else mode = null;
+    }
+    function onMove(ev){
+      if (!mode || ev.touches.length !== 1) return;
+      var t = ev.touches[0];
+      var ddy = t.clientY - startY, ddx = t.clientX - startX;
+      if (!dragging){
+        if (Math.abs(ddy) < 6 && Math.abs(ddx) < 6) return;
+        if (ddy <= 6 || ddx >= ddy || -ddx >= ddy){ mode = null; return; }
+        dragging = true;
+        sh.style.animation = 'none';
+        sh.style.transition = 'none';
+      }
+      var now = Date.now(), dt = now - lastT;
+      if (dt > 0) vel = (t.clientY - lastY) / dt;
+      lastY = t.clientY; lastT = now;
+      dy = Math.max(0, ddy);
+      if (ev.cancelable) ev.preventDefault();
+      sh.style.transform = 'translateY(' + dy + 'px)';
+      ov.style.opacity = String(Math.max(0, 1 - dy / 480));
+    }
+    function onEnd(){
+      if (!mode) return;
+      var wasDragging = dragging;
+      mode = null; dragging = false;
+      if (!wasDragging) return;
+      if (dy > 90 || (vel > 0.5 && dy > 36)) dismiss(dy);
+      else snapBack();
+    }
+    function onCancel(){
+      if (!mode) return;
+      var wasDragging = dragging;
+      mode = null; dragging = false;
+      if (wasDragging) snapBack();
+    }
+    sh.addEventListener('touchstart', onStart, {passive:true});
+    sh.addEventListener('touchmove', onMove, {passive:false});
+    sh.addEventListener('touchend', onEnd, {passive:true});
+    sh.addEventListener('touchcancel', onCancel, {passive:true});
   }
 
   function openSettings(){
@@ -1362,6 +1465,7 @@
       else if (ev.key === 'ArrowRight'){ setDate(shiftDate(cur, 1)); }
     });
 
+    bindSheetSwipe();
     window.addEventListener('pagehide', function(){ stopSpeak(); flushSave(); });
     document.addEventListener('visibilitychange', function(){ if (document.hidden) flushSave(); });
 
