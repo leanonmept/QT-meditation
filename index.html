@@ -155,10 +155,10 @@
   .cal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px}
   .cal-head b{font-family:var(--serif); font-size:1.06rem; font-weight:600}
   .cal-head .cal-nav{display:flex; gap:6px}
-  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:5px}
+  .cal-grid{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px}
   .wd{text-align:center; font-size:.66rem; color:var(--ink-faint); padding-bottom:6px; letter-spacing:.04em}
   .wd.sun{color:#B4563F}
-  .day{aspect-ratio:1/1; border:1px solid transparent; border-radius:12px; background:transparent; color:var(--ink-soft); font-size:.86rem; font-family:var(--sans); cursor:pointer; display:flex; align-items:center; justify-content:center; position:relative; padding:0; transition:.15s}
+  .day{min-width:0; aspect-ratio:1/1; border:1px solid transparent; border-radius:12px; background:transparent; color:var(--ink-soft); font-size:.86rem; font-family:var(--sans); cursor:pointer; display:flex; align-items:center; justify-content:center; position:relative; padding:0; transition:.15s}
   .day:hover{background:var(--paper-2)}
   .day.empty{visibility:hidden; cursor:default}
   .day.done{background:var(--accent-2); color:#fff; font-weight:700}
